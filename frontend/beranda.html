@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Beranda - CHARMY</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/pages.css">
+</head>
+<body data-page="beranda" data-nav="beranda">
+  <div id="site-header"></div>
+
+  <main class="container">
+    <section class="hero">
+      <div class="hero__text">
+        <span class="hero__tag">Koleksi Terbaru</span>
+        <h1>Aksesori kecil,<br>bikin tas makin cute!</h1>
+        <p>Temukan ganci, bag charm, dan boneka mini favoritmu.</p>
+        <div class="hero__btns"><a class="btn" href="katalog.html">Belanja Sekarang</a><a class="btn btn--outline" href="katalog.html">Lihat Katalog</a></div>
+      </div>
+      <div class="hero__art">
+        <span class="hero__dot"></span><span class="hero__spark" style="right:68px;top:-4px">✦</span><span class="hero__spark" style="left:48px;bottom:12px;color:#e9afc2;font-size:22px">✦</span>
+        <div class="hero__circle"><img src="images/extra/bag-charm-bunny-pink.jpg" alt="Koleksi CHARMY"></div>
+      </div>
+    </section>
+
+    <div class="section-head"><h2>Pilihan Favorit</h2><a href="katalog.html">Lihat semua <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    <div id="favGrid" class="grid grid--home"><div class="status status--loading"><div class="spinner"></div><p>Memuat produk...</p></div></div>
+
+    <h2 class="h2" style="margin-top:64px">Kenapa CHARMY?</h2>
+    <div class="features" style="margin-bottom:47px">
+      <div class="feature"><span class="feature__icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4"/><path d="M12 8v13M5 12v9h14v-9M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg></span><div><h3>Bisa Jadi Hadiah</h3><p>Pilihan manis untuk teman,<br>keluarga, atau diri sendiri.</p></div></div>
+      <div class="feature"><span class="feature__icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8"/></svg></span><div><h3>Ready Stock</h3><p>Stok siap kirim, pesananmu<br>diproses dengan cepat.</p></div></div>
+      <div class="feature"><span class="feature__icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-4.6-9.3-9A5.3 5.3 0 0 1 12 6a5.3 5.3 0 0 1 9.3 6c-2.3 4.4-9.3 9-9.3 9z"/></svg></span><div><h3>Handmade &amp; Lucu</h3><p>Dipilih dengan teliti agar tas<br>makin cute dan berkarakter.</p></div></div>
+    </div>
+  </main>
+  <div id="site-footer"></div>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/home.js"></script>
+</body>
+</html>
