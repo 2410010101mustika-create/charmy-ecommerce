@@ -47,6 +47,7 @@ function normalizeProduct(raw) {
     rating: rating != null ? Number(rating) : null,
     reviewCount: raw[m.reviewCount] ?? null,
     stock: stock != null ? Number(stock) : null,
-    createdAt: raw[m.createdAt] ?? null
+    createdAt: raw[m.createdAt] ?? null,
+    description: raw[m.description] ?? ""
   };
 }
