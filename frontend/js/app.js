@@ -17,13 +17,7 @@ const $more = document.getElementById("moreSection");
 const $moreGrid = document.getElementById("moreGrid");
 
 // ---------- Helper ----------
-const rupiah = (n) => "Rp " + Number(n).toLocaleString("id-ID");
-const norm = (s) => String(s ?? "").trim().toLowerCase();
-function esc(s) {
-  const d = document.createElement("div");
-  d.textContent = s ?? "";
-  return d.innerHTML;
-}
+// (rupiah, norm, esc ada di common.js)
 
 // ---------- Tampilan status ----------
 function showStatus(type, message, withRetry) {
@@ -38,34 +32,7 @@ function showStatus(type, message, withRetry) {
   if (withRetry) document.getElementById("retryBtn").onclick = loadProducts;
 }
 
-// ---------- Kartu produk ----------
-function stockBadge(p) {
-  if (p.stock == null) return "";
-  if (p.stock <= 0) return '<span class="badge badge--out">Habis</span>';
-  if (p.stock <= CONFIG.LOW_STOCK_THRESHOLD) return '<span class="badge badge--low">Sisa ' + p.stock + "</span>";
-  return '<span class="badge badge--ready">Ready stock</span>';
-}
-
-function ratingHtml(p) {
-  if (p.rating == null || isNaN(p.rating)) return "<span></span>";
-  const pct = Math.max(0, Math.min(100, (p.rating / 5) * 100));
-  const count = p.reviewCount != null ? " (" + esc(p.reviewCount) + ")" : "";
-  return '<span class="rating"><span class="stars" style="--pct:' + pct + '%">★★★★★</span> ' +
-    p.rating.toFixed(1) + count + "</span>";
-}
-
-function cardHtml(p) {
-  const img = p.image || "assets/img/placeholder.svg";
-  return '<article class="card">' +
-    '<div class="card__img"><img src="' + esc(img) + '" alt="' + esc(p.name) + '" loading="lazy" ' +
-    'onerror="this.onerror=null;this.src=\'assets/img/placeholder.svg\'">' +
-    '<button class="fav" aria-label="Wishlist"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-4.6-9.3-9A5.3 5.3 0 0 1 12 6a5.3 5.3 0 0 1 9.3 6c-2.3 4.4-9.3 9-9.3 9z"/></svg></button></div>' +
-    '<h3 class="card__name">' + esc(p.name) + "</h3>" +
-    '<div class="card__meta">' + ratingHtml(p) + stockBadge(p) + "</div>" +
-    '<div class="card__bottom"><span class="price">' + (isNaN(p.price) ? "-" : rupiah(p.price)) + "</span>" +
-    '<button class="cart" aria-label="Tambah ke keranjang"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 4h2l2.5 11h10l2-8H6.5"/><circle cx="9" cy="19.5" r="1"/><circle cx="17" cy="19.5" r="1"/></svg></button></div>' +
-    "</article>";
-}
+// (stockBadge, ratingHtml, cardHtml dipindah ke common.js agar dipakai semua halaman)
 
 // ---------- Filter + cari + urut (semua pada data dari API) ----------
 function getVisibleProducts() {
@@ -155,8 +122,10 @@ $clearCat.addEventListener("click", () => {
   $chips.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c.dataset.category === "all"));
   render();
 });
-document.getElementById("menuToggle").addEventListener("click", () => {
-  document.getElementById("nav").classList.toggle("open");
-});
+// (menu HP ditangani common.js)
+
+// Kata kunci dari URL, mis. katalog.html?q=bag
+const urlQ = getParam("q");
+if (urlQ) { state.query = urlQ; $search.value = urlQ; $headerSearch.value = urlQ; }
 
 loadProducts();
