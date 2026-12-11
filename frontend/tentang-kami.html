@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Kenali CHARMY dan tim pengembang CHARMY E-Commerce.">
+  <title>Tentang Kami - CHARMY</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css?v=20261211b">
+  <link rel="stylesheet" href="css/pages.css?v=20261211b">
+  <style>
+    .about-page{padding:34px 0 88px}
+    .about-hero{position:relative;overflow:hidden;display:grid;grid-template-columns:1.1fr .9fr;gap:36px;align-items:center;padding:54px 58px;border:1px solid var(--line);border-radius:30px;background:linear-gradient(120deg,#fff8f1 0%,#fbe8ee 100%)}
+    .about-hero:before,.about-hero:after{content:"";position:absolute;border-radius:50%;background:rgba(233,175,194,.28);pointer-events:none}
+    .about-hero:before{width:230px;height:230px;right:-70px;top:-105px}.about-hero:after{width:150px;height:150px;left:48%;bottom:-105px}
+    .about-hero__copy,.about-hero__art{position:relative;z-index:1}
+    .about-eyebrow{display:inline-flex;align-items:center;gap:8px;padding:7px 13px;border-radius:999px;background:#fff;color:var(--accent);font-size:12px;font-weight:700;letter-spacing:.04em}
+    .about-hero h1{max-width:570px;margin:17px 0 13px;font-size:clamp(34px,4vw,48px);line-height:1.12;letter-spacing:-.04em}
+    .about-hero h1 span{color:var(--accent)}.about-hero p{max-width:570px;color:var(--text);font-size:15px;line-height:1.85}
+    .about-hero__art{min-height:245px;display:grid;place-items:center}.about-hero__circle{width:min(300px,100%);aspect-ratio:1;border-radius:50%;padding:13px;background:#fff;border:1px solid #f0dce3;box-shadow:0 18px 50px rgba(117,72,89,.10);transform:rotate(4deg)}
+    .about-hero__circle img{width:100%;height:100%;object-fit:cover;border-radius:50%}.about-spark{position:absolute;color:var(--accent);font-size:30px}.about-spark.one{top:12px;right:14%}.about-spark.two{bottom:12px;left:12%;font-size:22px}
+    .about-section{margin-top:62px}.about-heading{text-align:center;max-width:690px;margin:0 auto 28px}.about-heading .eyebrow{color:var(--accent);font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}.about-heading h2{margin:7px 0 9px;font-size:29px;letter-spacing:-.03em}.about-heading p{color:var(--muted);font-size:14px;line-height:1.8}
+    .about-story{display:grid;grid-template-columns:1fr 1fr;gap:20px}.about-panel{padding:27px 29px;border:1px solid var(--line);border-radius:22px;background:#fff}.about-panel--tint{background:var(--cream)}.about-panel__icon{width:44px;height:44px;display:grid;place-items:center;margin-bottom:15px;border-radius:15px;background:var(--pink-soft);color:var(--accent);font-size:21px}.about-panel h3{font-size:18px;margin-bottom:8px}.about-panel p{color:var(--muted);font-size:14px;line-height:1.85}
+    .about-values{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}.about-value{padding:23px 20px;border:1px solid var(--line);border-radius:20px;background:#fff}.about-value b{display:block;margin:12px 0 5px;font-size:15px}.about-value p{color:var(--muted);font-size:13px;line-height:1.75}.about-value__icon{width:42px;height:42px;border-radius:14px;background:var(--pink-soft);display:grid;place-items:center;color:var(--accent);font-size:19px}
+    .team-wrap{display:flex;align-items:center;gap:18px;padding:28px 30px;border:1px solid var(--line);border-radius:22px;background:#f5f5ef}.team-mark{width:58px;height:58px;flex:none;display:grid;place-items:center;border-radius:12px;background:#e8b4c6;color:#674452;font-size:19px;font-weight:800}.team-details{min-width:0}.team-details h3{margin:0 0 2px;font-size:19px;line-height:1.35}.team-details .team-study{margin:0 0 6px;color:var(--muted);font-size:13px}.team-details .team-member{margin:2px 0;color:var(--muted);font-size:13px;line-height:1.45}.team-details .team-campus{margin:6px 0 0;color:#8b6b38;font-size:13px;font-weight:600;line-height:1.5}.team-details .team-class{color:var(--text);font-weight:600}
+    .about-note{text-align:center;margin:28px auto 0;max-width:650px;color:var(--muted);font-size:12px;line-height:1.8}
+    @media(max-width:900px){.about-hero{padding:40px 34px;grid-template-columns:1fr}.about-hero__art{min-height:210px}.about-values{grid-template-columns:1fr}}
+    @media(max-width:640px){.about-page{padding-top:20px}.about-hero{padding:30px 23px;border-radius:23px}.about-hero h1{font-size:34px}.about-story{grid-template-columns:1fr}.about-section{margin-top:46px}.about-heading h2{font-size:25px}.team-wrap{align-items:flex-start;padding:20px 17px;gap:13px}.team-mark{width:48px;height:48px;font-size:16px}.team-details h3{font-size:17px}.team-details .team-member,.team-details .team-campus{font-size:12px}}
+  </style>
+</head>
+<body data-page="tentang" data-nav="tentang">
+  <div id="site-header"></div>
+  <main class="container about-page">
+    <section class="about-hero">
+      <div class="about-hero__copy">
+        <span class="about-eyebrow">♡ Kenalan dengan CHARMY</span>
+        <h1>Aksesori kecil,<br><span>cerita manis</span> setiap hari.</h1>
+        <p>CHARMY adalah toko online yang menghadirkan pilihan aksesori lucu seperti gantungan kunci, boneka mini, dan bag charm. Kami ingin membantu setiap orang menambahkan sentuhan personal yang menyenangkan pada barang kesayangannya.</p>
+      </div>
+      <div class="about-hero__art" aria-label="Koleksi aksesori CHARMY">
+        <span class="about-spark one">✦</span><span class="about-spark two">✧</span>
+        <div class="about-hero__circle"><img src="images/extra/bag-charm-bunny-pink.jpg" alt="Bag charm koleksi CHARMY"></div>
+      </div>
+    </section>
+
+    <section class="about-section">
+      <div class="about-heading"><span class="eyebrow">Tentang brand</span><h2>Cerita di balik CHARMY</h2><p>Ruang kecil untuk menemukan aksesori yang membuat tas dan barang sehari-hari terasa lebih personal.</p></div>
+      <div class="about-story">
+        <article class="about-panel about-panel--tint"><div class="about-panel__icon">♡</div><h3>VISI</h3><p>CHARMY merupakan toko online yang berfokus pada aksesori seperti ganci, boneka mini, hiasan ponsel, dan bag charm. Melalui katalog online, pelanggan dapat melihat pilihan produk dan melakukan pemesanan dengan lebih praktis.</p></article>
+        <article class="about-panel"><div class="about-panel__icon">✿</div><h3>MISI</h3><p>Kami ingin menghadirkan pengalaman berbelanja yang nyaman serta membantu pelanggan menemukan aksesori kecil untuk melengkapi gaya, menghias tas, atau dijadikan hadiah sederhana bagi orang tersayang.</p></article>
+      </div>
+    </section>
+
+    <section class="about-section">
+      <div class="about-heading"><span class="eyebrow">Yang kami utamakan</span><h2>Nilai CHARMY</h2><p>Hal-hal sederhana yang menjadi perhatian kami dalam menghadirkan pengalaman belanja.</p></div>
+      <div class="about-values">
+        <article class="about-value"><div class="about-value__icon">♡</div><b>Lucu dan ekspresif</b><p>Pilihan aksesori dengan beragam karakter dan warna untuk menambah sentuhan personal.</p></article>
+        <article class="about-value"><div class="about-value__icon">✧</div><b>Belanja praktis</b><p>Katalog online membantu pelanggan melihat produk dan melakukan pemesanan dalam satu tempat.</p></article>
+        <article class="about-value"><div class="about-value__icon">🎁</div><b>Cocok untuk hadiah</b><p>Aksesori kecil yang bisa menjadi pilihan hadiah manis untuk teman maupun keluarga.</p></article>
+      </div>
+    </section>
+
+    <section class="about-section" id="tim-pengembang">
+      <div class="about-heading"><span class="eyebrow">Di balik website ini</span><h2>Tim Pengembang</h2><p>Kelompok 1 · Pengembangan CHARMY E-Commerce</p></div>
+      <div class="team-wrap">
+        <div class="team-mark" aria-label="Kelompok 1">K1</div>
+        <div class="team-details">
+          <h3>Kelompok 1</h3>
+          <p class="team-study">Teknik Informatika <span class="team-class">– 5N Reg BJM</span></p>
+          <p class="team-member">FRINTI DESTI ANNISA – 2410010597</p>
+          <p class="team-member">MUSTRIKA RAHMELIA – 2410010101</p>
+          <p class="team-member">NESYA SYAHPUTRI – 2410010531</p>
+          <p class="team-member">AGIEL MUNAWAR – 2410010539</p>
+          <p class="team-member">AHMAD TAMRANI – 2410010022</p>
+          <p class="team-member">M. FAJAR BUDIMAN – 2210010475</p>
+          <p class="team-campus">Universitas Islam Kalimantan Muhammad Arsyad Al Banjari</p>
+        </div>
+      </div>
+      <p class="about-note">CHARMY E-Commerce dikembangkan sebagai proyek kelompok dalam bidang Teknik Informatika.</p>
+    </section>
+  </main>
+  <div id="site-footer"></div>
+  <script src="js/config.js?v=20261211b"></script>
+  <script src="js/api.js?v=20261211b"></script>
+  <script src="js/common.js?v=20261211b"></script>
+</body>
+</html>
