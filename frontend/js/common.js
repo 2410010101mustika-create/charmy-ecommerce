@@ -10,7 +10,6 @@ const rupiah = (n) => "Rp " + Number(n || 0).toLocaleString("id-ID");
 const norm = (s) => String(s ?? "").trim().toLowerCase();
 const esc = (s) => { const d = document.createElement("div"); d.textContent = s ?? ""; return d.innerHTML; };
 const getParam = (name) => new URLSearchParams(location.search).get(name);
-const USER = CONFIG.TEST_USER; // { id, addressId } - akun uji, lihat config.js
 
 // ---------- Ikon (SVG) ----------
 const ICON = {
@@ -49,7 +48,7 @@ function renderHeader() {
       <nav class="nav" id="nav">
         ${link("beranda", "beranda.html", "Beranda")}
         ${link("katalog", "katalog.html", "Katalog")}
-        ${link("tentang", "#", "Tentang Kami")}
+        ${link("tentang", "tentang-kami.html", "Tentang Kami")}
         ${link("keranjang", "keranjang.html", "Keranjang")}
         ${link("pesanan", "pesanan.html", "Pesanan")}
         ${link("akun", "profil.html", "Akun")}
@@ -83,7 +82,7 @@ function renderFooter() {
           <p>Toko online ganci, boneka mini,<br>dan bag charm.</p>
         </div>
         <div class="footer__col"><h4>Belanja</h4><a href="katalog.html">Katalog</a><a href="wishlist.html">Wishlist</a><a href="keranjang.html">Keranjang</a></div>
-        <div class="footer__col"><h4>Bantuan</h4><a href="#">Cara Pesan</a><a href="#">Pengiriman</a><a href="#">Hubungi Kami</a></div>
+        <div class="footer__col"><h4>Bantuan</h4><a href="#">Cara Pesan</a><a href="#">Pengiriman</a><a href="#">Hubungi Kami</a><a href="tentang-kami.html">Tentang Kami</a></div>
         <div class="footer__col"><h4>Akun</h4><a href="profil.html">Profil Saya</a><a href="pesanan.html">Pesanan Saya</a><a href="notifikasi.html">Notifikasi</a></div>
       </div>
       <div class="footer__bottom">© 2026 CHARMY · Aksesori kecil untuk tas yang lebih cute</div>
@@ -92,26 +91,49 @@ function renderFooter() {
 }
 
 // ---------- Panggilan API ----------
-async function apiGet(url, params = {}) {
+// Cookie session PHP dikirim otomatis (credentials). user_id TIDAK dikirim: backend memakai session.
+const FETCH_CREDS = CONFIG.API_BASE_URL ? "include" : "same-origin";
+function redirectToLogin() {
+  const here = location.pathname.split("/").pop() + location.search;
+  location.href = "login.html?next=" + encodeURIComponent(here);
+}
+// opts.redirect = false -> jangan arahkan ke login saat 401 (mis. pengecekan diam-diam)
+async function apiGet(url, params = {}, opts = {}) {
   const q = new URLSearchParams(params).toString();
-  const res = await fetch(url + (q ? "?" + q : ""), { headers: { Accept: "application/json" } });
-  return handleJson(res);
+  const res = await fetch(url + (q ? "?" + q : ""), { credentials: FETCH_CREDS, headers: { Accept: "application/json" } });
+  return handleJson(res, opts);
 }
-async function apiPost(url, body) {
-  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(body) });
-  return handleJson(res);
+async function apiPost(url, body = {}, opts = {}) {
+  const res = await fetch(url, { method: "POST", credentials: FETCH_CREDS, headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(body) });
+  return handleJson(res, opts);
 }
-async function handleJson(res) {
+async function handleJson(res, opts = {}) {
   let json;
   try { json = await res.json(); } catch { throw new Error("Respons server bukan JSON (status " + res.status + ")"); }
-  if (json.success === false) throw new Error(json.message || "Permintaan gagal");
+  if (res.status === 401 && opts.redirect !== false) { redirectToLogin(); const e401 = new Error(json.message || "Silakan masuk terlebih dahulu"); e401.status = 401; throw e401; }
+  if (json.success === false || !res.ok) {
+    const err = new Error(json.message || "Permintaan gagal");
+    err.status = res.status; err.errors = json.errors || null;
+    throw err;
+  }
   return json;
+}
+
+// ---------- Pengguna yang login ----------
+let _mePromise = null;
+function getMe(force = false) {
+  if (!_mePromise || force) _mePromise = apiGet(CONFIG.AUTH_CHECK_ENDPOINT, {}, { redirect: false }).then((j) => j.data).catch(() => null);
+  return _mePromise;
+}
+async function doLogout() {
+  try { await apiPost(CONFIG.AUTH_LOGOUT_ENDPOINT, {}, { redirect: false }); } catch {}
+  location.href = "login.html";
 }
 
 // ---------- Produk (untuk gambar/kategori di keranjang, pesanan, dll.) ----------
 let _productsCache = null;
 async function getProducts() {
-  if (!_productsCache) _productsCache = await fetchProducts();   // dari api.js
+  if (!_productsCache) { const [list] = await Promise.all([fetchProducts(), loadWishlist()]); _productsCache = list; }   // fetchProducts: api.js
   return _productsCache;
 }
 const productById = (list, id) => list.find((p) => String(p.id) === String(id));
@@ -119,36 +141,57 @@ const imgOf = (p) => (p && p.image) || "assets/img/placeholder.svg";
 
 // ---------- Keranjang ----------
 async function getCart() {
-  const json = await apiGet(CONFIG.CART_LIST_ENDPOINT, { user_id: USER.id });
+  const json = await apiGet(CONFIG.CART_LIST_ENDPOINT);
   return (json.data || []).map((i) => ({
-    id: i.id, productId: i.product_id, name: i.name,
+    id: i.id, productId: i.product_id, name: i.name, stock: i.stock != null ? Number(i.stock) : null,
     price: Number(i.price), quantity: Number(i.quantity), subtotal: Number(i.subtotal)
   }));
 }
 async function addToCart(productId, quantity = 1) {
-  await apiPost(CONFIG.CART_ADD_ENDPOINT, { user_id: USER.id, product_id: Number(productId), quantity: Number(quantity) });
+  await apiPost(CONFIG.CART_ADD_ENDPOINT, { product_id: Number(productId), quantity: Number(quantity) });
   refreshCartCount();
 }
 async function refreshCartCount() {
   const badge = $("#cartCount");
   if (!badge) return;
   try {
-    const items = await getCart();
+    const j = await apiGet(CONFIG.CART_LIST_ENDPOINT, {}, { redirect: false });
+    const items = j.data || [];
     const n = items.reduce((a, i) => a + i.quantity, 0);
     badge.textContent = n; badge.hidden = n === 0;
   } catch { badge.hidden = true; }
 }
 
-// ---------- Wishlist (disimpan di browser: belum ada API wishlist) ----------
-const WL_KEY = "charmy_wishlist";
-const getWishlist = () => { try { return JSON.parse(localStorage.getItem(WL_KEY)) || []; } catch { return []; } };
-function toggleWishlist(id) {
-  id = String(id); let l = getWishlist();
-  l = l.includes(id) ? l.filter((x) => x !== id) : [...l, id];
-  try { localStorage.setItem(WL_KEY, JSON.stringify(l)); } catch {}
-  return l.includes(id);
+// ---------- Wishlist (disimpan di database per pengguna) ----------
+let _wish = null;   // Set berisi id produk (string)
+async function loadWishlist(force = false) {
+  if (_wish && !force) return _wish;
+  try {
+    const j = await apiGet(CONFIG.WISHLIST_LIST_ENDPOINT, {}, { redirect: false });
+    _wish = new Set((j.data || []).map((r) => String(r.product_id)));
+  } catch { _wish = new Set(); }   // belum login / gagal -> wishlist kosong
+  return _wish;
 }
-const inWishlist = (id) => getWishlist().includes(String(id));
+const getWishlist = () => (_wish ? [..._wish] : []);
+const inWishlist = (id) => !!_wish && _wish.has(String(id));
+// Mengembalikan true jika produk SEKARANG ada di wishlist. Belum login -> diarahkan ke halaman login.
+async function toggleWishlist(id) {
+  id = String(id); await loadWishlist();
+  const turnOn = !_wish.has(id);
+  await apiPost(turnOn ? CONFIG.WISHLIST_ADD_ENDPOINT : CONFIG.WISHLIST_REMOVE_ENDPOINT, { product_id: Number(id) });
+  if (turnOn) _wish.add(id); else _wish.delete(id);
+  return turnOn;
+}
+
+// ---------- Badge notifikasi pada lonceng (opsional, lihat CONFIG.SHOW_BELL_BADGE) ----------
+async function refreshNotifCount(n) {
+  if (!CONFIG.SHOW_BELL_BADGE) return;
+  const bell = document.querySelector('.header__icons a[href="notifikasi.html"]'); if (!bell) return;
+  if (n == null) { try { n = (await apiGet(CONFIG.NOTIF_LIST_ENDPOINT, {}, { redirect: false })).unread_count; } catch { n = 0; } }
+  let badge = bell.querySelector(".count");
+  if (!badge) { badge = document.createElement("span"); badge.className = "count"; bell.appendChild(badge); }
+  badge.textContent = n; badge.hidden = !n;
+}
 
 // ---------- Toast ----------
 function toast(msg, type = "ok") {
@@ -179,20 +222,26 @@ function fmtDate(str) {
 
 // ---------- Tombol kartu produk (wishlist, keranjang) - berlaku di semua halaman ----------
 document.addEventListener("click", async (e) => {
+  const out = e.target.closest("#btnLogout");
+  if (out) { e.preventDefault(); doLogout(); return; }
   const fav = e.target.closest(".fav, .wl-remove");
   if (fav) {
     const id = fav.dataset.id || (fav.closest("[data-id]") || {}).dataset?.id;
     if (!id) return;
-    const on = toggleWishlist(id); if (fav.classList.contains("fav")) fav.classList.toggle("on", on);
-    toast(on ? "Disimpan ke wishlist" : "Dihapus dari wishlist");
-    if (document.body.dataset.page === "wishlist" && typeof renderWishlist === "function") renderWishlist();
+    try {
+      const on = await toggleWishlist(id);
+      if (fav.classList.contains("fav")) fav.classList.toggle("on", on);
+      const hb = $("#btnHeart"); if (hb) hb.classList.toggle("on", on);
+      toast(on ? "Disimpan ke wishlist" : "Dihapus dari wishlist");
+      if (document.body.dataset.page === "wishlist" && typeof renderWishlist === "function") renderWishlist();
+    } catch (err) { if (err.status !== 401) toast(err.message, "err"); }
     return;
   }
   const cart = e.target.closest(".cart");
   if (cart && cart.dataset.id) {
     cart.disabled = true;
     try { await addToCart(cart.dataset.id, 1); toast("Produk ditambahkan ke keranjang"); }
-    catch (err) { toast(err.message, "err"); }
+    catch (err) { if (err.status !== 401) toast(err.message, "err"); }
     cart.disabled = false;
   }
 });
@@ -231,16 +280,26 @@ function cardHtml(p) {
 // ---------- Sidebar akun ----------
 function sideHtml(active) {
   const m = (key, href, ic, label) => `<a href="${href}"${active === key ? ' class="active"' : ""}>${ICON[ic]}${label}</a>`;
+  getMe().then((me) => {
+    const n = $("#sideName"), e = $("#sideEmail");
+    if (me && n && e) { n.textContent = me.name; e.textContent = me.email; }
+  });
   return `<aside class="side">
-    <div class="side__me"><div class="avatar">${ICON.user}</div><b>Akun uji</b><small>user_id ${USER.id}</small></div>
+    <div class="side__me"><div class="avatar">${ICON.user}</div><b id="sideName">&nbsp;</b><small id="sideEmail">&nbsp;</small></div>
     ${m("profil", "profil.html", "user", "Profil Saya")}
     ${m("pesanan", "pesanan.html", "receipt", "Pesanan Saya")}
     ${m("wishlist", "wishlist.html", "heart", "Wishlist")}
     ${m("notifikasi", "notifikasi.html", "bell", "Notifikasi")}
-    <a href="login.html">${ICON.logout}Keluar</a>
+    <a href="login.html" id="btnLogout">${ICON.logout}Keluar</a>
   </aside>`;
+}
+
+// ---------- Halaman wajib login: belum login -> login.html ----------
+if ((CONFIG.AUTH_REQUIRED_PAGES || []).includes(document.body.dataset.page)) {
+  getMe().then((me) => { if (!me) redirectToLogin(); });
 }
 
 renderHeader();
 renderFooter();
 refreshCartCount();
+refreshNotifCount();

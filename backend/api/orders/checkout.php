@@ -1,250 +1,121 @@
-
 <?php
+require_once __DIR__ . '/../../config/database.php';
 
-require_once '../../config/database.php';
+require_method('POST');
+$uid  = require_login($pdo);
+$data = read_json();
 
-header("Content-Type: application/json");
+$allowed_methods = ['transfer_bank', 'e_wallet', 'qris'];
+$payment_method  = $data['payment_method'] ?? null;
+$address_id      = positive_int($data['address_id'] ?? 0);
+$notes           = clean_str($data['notes'] ?? '');
 
-$input = json_decode(file_get_contents("php://input"), true);
-
-if (!is_array($input)) {
-    echo json_encode([
-        "success" => false,
-        "message" => "Format JSON tidak valid"
-    ]);
-    exit;
-}
-
-$user_id = $input['user_id'] ?? null;
-$address_id = $input['address_id'] ?? null;
-$payment_method = $input['payment_method'] ?? null;
-$notes = $input['notes'] ?? null;
-
-$allowed_methods = [
-    'transfer_bank',
-    'e_wallet',
-    'qris'
-];
-
-if (
-    !$user_id ||
-    !$address_id ||
-    !in_array($payment_method, $allowed_methods, true)
-) {
-    echo json_encode([
-        "success" => false,
-        "message" => "Data checkout tidak lengkap atau tidak valid"
-    ]);
-    exit;
-}
+if (!is_string($payment_method) || !in_array($payment_method, $allowed_methods, true)) json_error('Metode pembayaran tidak valid', 422);
+if (str_len($notes) > 255) json_error('Catatan maksimal 255 karakter', 422);
+$notes = $notes !== '' ? $notes : null;
 
 try {
-
     $pdo->beginTransaction();
 
-    // 1. Mengambil alamat pengguna
-    $stmt = $pdo->prepare("
-        SELECT *
-        FROM addresses
-        WHERE id = :address_id
-        AND user_id = :user_id
-    ");
-
-    $stmt->execute([
-        ':address_id' => $address_id,
-        ':user_id' => $user_id
-    ]);
-
+    // 1. Alamat milik pengguna ini (jika tidak dikirim, pakai alamat utama)
+    if ($address_id > 0) {
+        $stmt = $pdo->prepare("SELECT * FROM addresses WHERE id = ? AND user_id = ? LIMIT 1");
+        $stmt->execute([$address_id, $uid]);
+    } else {
+        $stmt = $pdo->prepare("SELECT * FROM addresses WHERE user_id = ? ORDER BY is_default DESC, id DESC LIMIT 1");
+        $stmt->execute([$uid]);
+    }
     $address = $stmt->fetch();
+    if (!$address) { $pdo->rollBack(); json_error('Alamat pengiriman belum dipilih atau belum ada. Tambahkan alamat di halaman Profil.', 422, ['code' => 'no_address']); }
 
-    if (!$address) {
-        throw new Exception("Alamat pengguna tidak ditemukan");
-    }
-
-    // 2. Mengambil produk dari keranjang
+    // 2. Isi keranjang + kunci baris produk agar stok konsisten
     $stmt = $pdo->prepare("
-        SELECT
-            ci.product_id,
-            ci.quantity,
-            p.name,
-            p.price
+        SELECT ci.product_id, ci.quantity, p.name, p.price, p.stock, p.status
         FROM carts c
-        JOIN cart_items ci ON c.id = ci.cart_id
-        JOIN products p ON ci.product_id = p.id
-        WHERE c.user_id = :user_id
-    ");
-
-    $stmt->execute([
-        ':user_id' => $user_id
-    ]);
-
+        JOIN cart_items ci ON ci.cart_id = c.id
+        JOIN products p ON p.id = ci.product_id
+        WHERE c.user_id = ?
+        ORDER BY p.id ASC
+        FOR UPDATE");
+    $stmt->execute([$uid]);
     $items = $stmt->fetchAll();
+    if (!$items) { $pdo->rollBack(); json_error('Keranjang masih kosong', 422); }
 
-    if (empty($items)) {
-        throw new Exception("Keranjang masih kosong");
+    // 3. Validasi stok & hitung subtotal dari HARGA DATABASE (bukan dari klien)
+    $subtotal = 0.0;
+    foreach ($items as $it) {
+        if ($it['status'] !== 'aktif') { $pdo->rollBack(); json_error('Produk "' . $it['name'] . '" sudah tidak tersedia', 409); }
+        if ((int)$it['quantity'] > (int)$it['stock']) {
+            $pdo->rollBack();
+            json_error('Stok "' . $it['name'] . '" tidak mencukupi (tersisa ' . (int)$it['stock'] . ')', 409);
+        }
+        $subtotal += (float)$it['price'] * (int)$it['quantity'];
+    }
+    $shipping_cost = 0.0;   // belum ada tabel tarif/voucher di database
+    $discount      = 0.0;
+    $total_amount  = $subtotal + $shipping_cost - $discount;
+
+    $shipping_address = implode(', ', array_filter([
+        $address['address_line'], $address['city'], $address['province'], $address['postal_code'],
+    ], fn($v) => $v !== null && $v !== ''));
+
+    // 4. Simpan pesanan dengan kode unik (ulangi jika bentrok)
+    $order_id = 0; $order_code = '';
+    $ins = $pdo->prepare("
+        INSERT INTO orders (order_code, user_id, address_id, shipping_name, shipping_phone, shipping_address,
+                            subtotal, shipping_cost, discount, payment_method, payment_status, order_status, notes)
+        VALUES (:code, :uid, :aid, :sname, :sphone, :saddr, :sub, :ship, :disc, :method,
+                'menunggu_pembayaran', 'menunggu_pembayaran', :notes)");
+    for ($try = 0; $try < 10 && $order_id === 0; $try++) {
+        $order_code = 'CHM-' . date('YmdHis') . '-' . random_int(100, 999);
+        try {
+            $ins->execute([
+                ':code' => $order_code, ':uid' => $uid, ':aid' => $address['id'],
+                ':sname' => $address['recipient_name'], ':sphone' => $address['phone'], ':saddr' => $shipping_address,
+                ':sub' => $subtotal, ':ship' => $shipping_cost, ':disc' => $discount,
+                ':method' => $payment_method, ':notes' => $notes,
+            ]);
+            $order_id = (int)$pdo->lastInsertId();
+        } catch (PDOException $e) {
+            if ($e->getCode() !== '23000') throw $e;   // hanya bentrok kode yang diulang
+        }
+    }
+    if ($order_id === 0) throw new RuntimeException('Gagal membuat nomor pesanan unik');
+
+    // 5. Detail item + kurangi stok (kondisi stock >= qty mencegah stok minus)
+    $insItem = $pdo->prepare("INSERT INTO order_items (order_id, product_id, product_name, unit_price, quantity) VALUES (?, ?, ?, ?, ?)");
+    $decStock = $pdo->prepare("UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?");
+    foreach ($items as $it) {
+        $insItem->execute([$order_id, $it['product_id'], $it['name'], $it['price'], $it['quantity']]);
+        $decStock->execute([$it['quantity'], $it['product_id'], $it['quantity']]);
+        if ($decStock->rowCount() !== 1) throw new RuntimeException('Stok "' . $it['name'] . '" tidak mencukupi');
     }
 
-    // 3. Menghitung subtotal
-    $subtotal = 0;
+    // 6. Pembayaran
+    $pdo->prepare("INSERT INTO payments (order_id, method, amount, status) VALUES (?, ?, ?, 'menunggu_pembayaran')")
+        ->execute([$order_id, $payment_method, $total_amount]);
 
-    foreach ($items as $item) {
-        $subtotal += $item['price'] * $item['quantity'];
-    }
+    // 7. Kosongkan keranjang
+    $pdo->prepare("DELETE ci FROM cart_items ci JOIN carts c ON c.id = ci.cart_id WHERE c.user_id = ?")->execute([$uid]);
 
-    $shipping_cost = 0;
-    $discount = 0;
+    // 8. Notifikasi pesanan
+    add_notification($pdo, $uid, $order_id, 'pesanan', 'Pesanan berhasil dibuat',
+        "Pesanan $order_code senilai " . rupiah_fmt($total_amount) . ' menunggu pembayaran.');
 
-    $total_amount = $subtotal + $shipping_cost - $discount;
-
-    // 4. Membuat alamat pengiriman
-    $shipping_address =
-        $address['address_line'] . ", " .
-        $address['city'] . ", " .
-        $address['province'] . ", " .
-        $address['postal_code'];
-
-    // 5. Membuat kode pesanan
-    $order_code = "CHM-" . date("YmdHis") . "-" . random_int(100, 999);
-
-    // 6. Menyimpan pesanan
-    $stmt = $pdo->prepare("
-        INSERT INTO orders (
-            order_code,
-            user_id,
-            address_id,
-            shipping_name,
-            shipping_phone,
-            shipping_address,
-            subtotal,
-            shipping_cost,
-            discount,
-            payment_method,
-            payment_status,
-            order_status,
-            notes
-        ) VALUES (
-            :order_code,
-            :user_id,
-            :address_id,
-            :shipping_name,
-            :shipping_phone,
-            :shipping_address,
-            :subtotal,
-            :shipping_cost,
-            :discount,
-            :payment_method,
-            'menunggu_pembayaran',
-            'menunggu_pembayaran',
-            :notes
-        )
-    ");
-
-    $stmt->execute([
-        ':order_code' => $order_code,
-        ':user_id' => $user_id,
-        ':address_id' => $address_id,
-        ':shipping_name' => $address['recipient_name'],
-        ':shipping_phone' => $address['phone'],
-        ':shipping_address' => $shipping_address,
-        ':subtotal' => $subtotal,
-        ':shipping_cost' => $shipping_cost,
-        ':discount' => $discount,
-        ':payment_method' => $payment_method,
-        ':notes' => $notes
-    ]);
-
-    $order_id = $pdo->lastInsertId();
-
-    // 7. Menyimpan detail produk pesanan
-    // Kolom subtotal tidak dimasukkan karena dihitung otomatis oleh database
-
-    $stmt = $pdo->prepare("
-        INSERT INTO order_items (
-            order_id,
-            product_id,
-            product_name,
-            unit_price,
-            quantity
-        ) VALUES (
-            :order_id,
-            :product_id,
-            :product_name,
-            :unit_price,
-            :quantity
-        )
-    ");
-
-    foreach ($items as $item) {
-
-        $stmt->execute([
-            ':order_id' => $order_id,
-            ':product_id' => $item['product_id'],
-            ':product_name' => $item['name'],
-            ':unit_price' => $item['price'],
-            ':quantity' => $item['quantity']
-        ]);
-    }
-
-    // 8. Menyimpan data pembayaran
-    $stmt = $pdo->prepare("
-        INSERT INTO payments (
-            order_id,
-            method,
-            amount,
-            status
-        ) VALUES (
-            :order_id,
-            :method,
-            :amount,
-            'menunggu_pembayaran'
-        )
-    ");
-
-    $stmt->execute([
-        ':order_id' => $order_id,
-        ':method' => $payment_method,
-        ':amount' => $total_amount
-    ]);
-
-    // 9. Mengosongkan keranjang setelah checkout berhasil
-    $stmt = $pdo->prepare("
-        DELETE ci
-        FROM cart_items ci
-        INNER JOIN carts c ON ci.cart_id = c.id
-        WHERE c.user_id = :user_id
-    ");
-
-    $stmt->execute([
-        ':user_id' => $user_id
-    ]);
-
-    // 10. Menyelesaikan transaksi
     $pdo->commit();
 
-    echo json_encode([
-        "success" => true,
-        "message" => "Checkout berhasil",
-        "data" => [
-            "order_id" => $order_id,
-            "order_code" => $order_code,
-            "subtotal" => $subtotal,
-            "shipping_cost" => $shipping_cost,
-            "discount" => $discount,
-            "total_amount" => $total_amount,
-            "payment_method" => $payment_method,
-            "payment_status" => "menunggu_pembayaran"
-        ]
-    ], JSON_PRETTY_PRINT);
+    json_response([
+        'success' => true,
+        'message' => 'Checkout berhasil',
+        'data' => [
+            'order_id' => $order_id, 'order_code' => $order_code,
+            'subtotal' => $subtotal, 'shipping_cost' => $shipping_cost, 'discount' => $discount,
+            'total_amount' => $total_amount, 'payment_method' => $payment_method,
+            'payment_status' => 'menunggu_pembayaran',
+        ],
+    ], 201);
 } catch (Throwable $e) {
-
-    if ($pdo->inTransaction()) {
-        $pdo->rollBack();
-    }
-
-    echo json_encode([
-        "success" => false,
-        "message" => $e->getMessage()
-    ], JSON_PRETTY_PRINT);
+    if ($pdo->inTransaction()) $pdo->rollBack();
+    error_log('[CHARMY] checkout: ' . $e->getMessage());
+    json_error('Checkout gagal diproses. Silakan coba lagi.', 500);
 }
-
-?>
