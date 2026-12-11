@@ -1,74 +1,29 @@
-
 <?php
+require_once __DIR__ . '/../../config/database.php';
 
-require_once '../../config/database.php';
-
-header("Content-Type: application/json");
-
-$user_id = $_GET['user_id'] ?? null;
-$order_id = $_GET['order_id'] ?? null;
-
-if (!$user_id || !$order_id) {
-    echo json_encode([
-        "success" => false,
-        "message" => "User ID dan Order ID harus diisi"
-    ]);
-    exit;
-}
+require_method('GET');
+$uid      = require_login($pdo);
+$order_id = positive_int($_GET['order_id'] ?? 0);
+if ($order_id <= 0) json_error('Order ID harus diisi', 422);
 
 try {
-
-    // Mengambil data pesanan
-    $stmt = $pdo->prepare("
-        SELECT *
-        FROM orders
-        WHERE id = :order_id
-        AND user_id = :user_id
-    ");
-
-    $stmt->execute([
-        ':order_id' => $order_id,
-        ':user_id' => $user_id
-    ]);
-
+    // Selalu dibatasi user_id dari session: pesanan orang lain = "tidak ditemukan".
+    $stmt = $pdo->prepare("SELECT * FROM orders WHERE id = ? AND user_id = ? LIMIT 1");
+    $stmt->execute([$order_id, $uid]);
     $order = $stmt->fetch();
+    if (!$order) json_error('Pesanan tidak ditemukan', 404);
 
-    if (!$order) {
-        throw new Exception("Pesanan tidak ditemukan");
-    }
-
-    // Mengambil detail produk pesanan
-    $stmt = $pdo->prepare("
-        SELECT
-            product_id,
-            product_name,
-            unit_price,
-            quantity,
-            subtotal
-        FROM order_items
-        WHERE order_id = :order_id
-    ");
-
-    $stmt->execute([
-        ':order_id' => $order_id
-    ]);
-
+    $stmt = $pdo->prepare("SELECT product_id, product_name, unit_price, quantity, subtotal FROM order_items WHERE order_id = ? ORDER BY id");
+    $stmt->execute([$order_id]);
     $items = $stmt->fetchAll();
 
-    echo json_encode([
-        "success" => true,
-        "message" => "Detail pesanan berhasil diambil",
-        "data" => [
-            "order" => $order,
-            "items" => $items
-        ]
-    ], JSON_PRETTY_PRINT);
-} catch (Throwable $e) {
+    $stmt = $pdo->prepare("SELECT courier, tracking_number, status, shipped_at, estimated_arrival, delivered_at FROM shipping WHERE order_id = ? LIMIT 1");
+    $stmt->execute([$order_id]);
+    $shipping = $stmt->fetch() ?: null;
 
-    echo json_encode([
-        "success" => false,
-        "message" => $e->getMessage()
-    ], JSON_PRETTY_PRINT);
+    json_response(['success' => true, 'message' => 'Detail pesanan berhasil diambil',
+        'data' => ['order' => $order, 'items' => $items, 'shipping' => $shipping]]);
+} catch (PDOException $e) {
+    error_log('[CHARMY] order detail: ' . $e->getMessage());
+    json_error('Gagal mengambil detail pesanan', 500);
 }
-
-?>

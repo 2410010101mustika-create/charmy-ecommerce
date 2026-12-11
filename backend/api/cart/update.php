@@ -1,62 +1,38 @@
-
 <?php
+require_once __DIR__ . '/../../config/database.php';
 
-require_once '../../config/database.php';
+require_method('POST');
+$uid  = require_login($pdo);
+$data = read_json();
 
-header("Content-Type: application/json");
-
-$input = json_decode(file_get_contents("php://input"), true);
-
-$user_id = $input['user_id'] ?? null;
-$product_id = $input['product_id'] ?? null;
-$quantity = $input['quantity'] ?? null;
-
-if (!$user_id || !$product_id || !$quantity || $quantity < 1) {
-    echo json_encode([
-        "success" => false,
-        "message" => "User ID, Product ID, dan Quantity harus diisi dengan benar"
-    ]);
-    exit;
-}
+$product_id = positive_int($data['product_id'] ?? 0);
+$quantity   = positive_int($data['quantity'] ?? 0);   // jumlah BARU
+if ($product_id <= 0 || $quantity < 1 || $quantity > 99) json_error('Product ID dan jumlah harus diisi dengan benar', 422);
 
 try {
-    $stmt = $pdo->prepare("SELECT id FROM carts WHERE user_id = ?");
-    $stmt->execute([$user_id]);
-    $cart = $stmt->fetch();
-
-    if (!$cart) {
-        echo json_encode([
-            "success" => false,
-            "message" => "Keranjang tidak ditemukan"
-        ]);
-        exit;
-    }
+    $pdo->beginTransaction();
 
     $stmt = $pdo->prepare("
-        UPDATE cart_items
-        SET quantity = ?
-        WHERE cart_id = ? AND product_id = ?
-    ");
+        SELECT ci.id, p.stock
+        FROM carts c
+        JOIN cart_items ci ON ci.cart_id = c.id
+        JOIN products p ON p.id = ci.product_id
+        WHERE c.user_id = ? AND ci.product_id = ? FOR UPDATE");
+    $stmt->execute([$uid, $product_id]);
+    $row = $stmt->fetch();
+    if (!$row) { $pdo->rollBack(); json_error('Produk tidak ditemukan di keranjang', 404); }
 
-    $stmt->execute([$quantity, $cart['id'], $product_id]);
-
-    if ($stmt->rowCount() === 0) {
-        echo json_encode([
-            "success" => false,
-            "message" => "Produk tidak ditemukan atau jumlah tidak berubah"
-        ]);
-        exit;
+    if ($quantity > (int)$row['stock']) {
+        $pdo->rollBack();
+        json_error('Jumlah melebihi stok produk (stok tersedia: ' . (int)$row['stock'] . ')', 409);
     }
 
-    echo json_encode([
-        "success" => true,
-        "message" => "Jumlah produk berhasil diperbarui"
-    ]);
-} catch (PDOException $e) {
-    echo json_encode([
-        "success" => false,
-        "message" => "Gagal memperbarui keranjang"
-    ]);
-}
+    $pdo->prepare("UPDATE cart_items SET quantity = ? WHERE id = ?")->execute([$quantity, $row['id']]);
+    $pdo->commit();
 
-?>
+    json_response(['success' => true, 'message' => 'Jumlah produk berhasil diperbarui', 'data' => ['quantity' => $quantity]]);
+} catch (PDOException $e) {
+    if ($pdo->inTransaction()) $pdo->rollBack();
+    error_log('[CHARMY] cart update: ' . $e->getMessage());
+    json_error('Gagal memperbarui keranjang', 500);
+}

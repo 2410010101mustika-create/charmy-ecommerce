@@ -1,48 +1,30 @@
-
 <?php
+require_once __DIR__ . '/../../config/database.php';
 
-require_once '../../config/database.php';
-
-header("Content-Type: application/json");
-
-$user_id = $_GET['user_id'] ?? null;
-
-if (!$user_id) {
-    echo json_encode([
-        "success" => false,
-        "message" => "User ID harus diisi"
-    ]);
-    exit;
-}
+require_method('GET');
+$uid = require_login($pdo);
 
 try {
-    $sql = "SELECT 
-                cart_items.id,
-                cart_items.product_id,
-                products.name,
-                products.price,
-                cart_items.quantity,
-                (products.price * cart_items.quantity) AS subtotal
-            FROM carts
-            JOIN cart_items ON carts.id = cart_items.cart_id
-            JOIN products ON cart_items.product_id = products.id
-            WHERE carts.user_id = ?";
-
-    $stmt = $pdo->prepare($sql);
-    $stmt->execute([$user_id]);
-
+    $stmt = $pdo->prepare("
+        SELECT ci.id, ci.product_id, p.name, p.price, p.stock, p.image, ci.quantity,
+               (p.price * ci.quantity) AS subtotal
+        FROM carts c
+        JOIN cart_items ci ON c.id = ci.cart_id
+        JOIN products p ON ci.product_id = p.id
+        WHERE c.user_id = ? AND p.status = 'aktif'
+        ORDER BY ci.id ASC");
+    $stmt->execute([$uid]);
     $items = $stmt->fetchAll();
 
-    echo json_encode([
-        "success" => true,
-        "message" => "Data keranjang berhasil diambil",
-        "data" => $items
-    ], JSON_PRETTY_PRINT);
-} catch (PDOException $e) {
-    echo json_encode([
-        "success" => false,
-        "message" => "Gagal mengambil data keranjang"
-    ]);
-}
+    $total = 0;
+    foreach ($items as &$i) {
+        $i['id'] = (int)$i['id']; $i['product_id'] = (int)$i['product_id'];
+        $i['quantity'] = (int)$i['quantity']; $i['stock'] = (int)$i['stock'];
+        $total += (float)$i['subtotal'];
+    }
 
-?>
+    json_response(['success' => true, 'message' => 'Data keranjang berhasil diambil', 'data' => $items, 'subtotal' => $total]);
+} catch (PDOException $e) {
+    error_log('[CHARMY] cart index: ' . $e->getMessage());
+    json_error('Gagal mengambil data keranjang', 500);
+}
