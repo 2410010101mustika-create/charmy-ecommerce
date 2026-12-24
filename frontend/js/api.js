@@ -6,7 +6,7 @@
 async function fetchProducts() {
   const url = CONFIG.API_BASE_URL + CONFIG.PRODUCTS_ENDPOINT;
 
-  const response = await fetch(url, { headers: { Accept: "application/json" } });
+  const response = await fetch(url, { headers: { Accept: "application/json" }, credentials: "same-origin" });
   if (!response.ok) {
     throw new Error("Server menjawab status " + response.status);
   }
@@ -48,6 +48,10 @@ function normalizeProduct(raw) {
     reviewCount: raw[m.reviewCount] ?? null,
     stock: stock != null ? Number(stock) : null,
     createdAt: raw[m.createdAt] ?? null,
-    description: raw[m.description] ?? ""
+    description: raw[m.description] ?? "",
+    material: raw[m.material] ?? "",
+    color: raw[m.color] ?? "",
+    suitableFor: raw[m.suitableFor] ?? "",
+    lowStock: raw[m.lowStock] != null ? Number(raw[m.lowStock]) : null
   };
 }

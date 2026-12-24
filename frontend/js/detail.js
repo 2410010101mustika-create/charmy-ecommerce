@@ -3,7 +3,7 @@
   const root = $("#detail");
   const id = getParam("id");
   let products;
-  try { products = await getProducts(); }
+  try { await WL_READY; products = await getProducts(); }
   catch (err) { root.innerHTML = `<div class="empty"><h2>Gagal memuat produk</h2><p>${esc(err.message)}</p></div>`; return; }
   const p = productById(products, id);
   if (!p) { root.innerHTML = '<div class="empty"><h2>Produk tidak ditemukan</h2><p>Produk mungkin sudah tidak aktif.</p><a class="btn" href="katalog.html">Lihat Katalog</a></div>'; return; }
@@ -23,9 +23,9 @@
         <div class="thumbs"><img class="on" src="${esc(imgOf(p))}" alt=""></div>
       </div>
       <div class="info">
-        ${p.category ? `<span class="tag-cat">${esc(catLabel(p.category))}</span>` : ""}
+        ${p.category ? `<span class="tag-cat">${esc(p.category)}</span>` : ""}
         <h1>${esc(p.name)}</h1>
-        ${p.rating != null ? `<div class="info__rating">${ratingHtml(p)}</div>` : ""}
+        ${p.rating != null ? `<div class="info__rating">${ratingHtml(p)}${p.reviewCount != null ? " ulasan" : ""}</div>` : ""}
         <div class="info__price"><strong>${rupiah(p.price)}</strong>${stockBadge(p)}</div>
         <hr>
         <h4>Deskripsi Produk</h4>
@@ -36,7 +36,7 @@
           <div class="qty"><button id="qMin" aria-label="Kurangi">${ICON.minus}</button><span id="qVal">1</span><button id="qPlus" aria-label="Tambah">${ICON.plus}</button></div>
           ${p.stock != null ? `<span>Stok tersedia: ${p.stock} unit</span>` : ""}
         </div>
-        <div class="ship-box"><span class="ic">${ICON.truck}</span><div><b>Pengiriman</b>Dikirim dari Banjarmasin · estimasi tiba 2–4 hari kerja<br>Ongkos kirim dihitung saat pesanan dibuat</div></div>
+        <div class="ship-box"><span class="ic">${ICON.truck}</span><div><b>Pengiriman</b>Dikirim dari Banjarmasin · estimasi tiba 2–4 hari kerja<br>Ongkos kirim tetap Rp 10.000</div></div>
         <div class="actions">
           <button class="btn btn--pink" id="btnAdd"${out ? " disabled" : ""}>${ICON.cart} Tambah ke Keranjang</button>
           <button class="btn" id="btnBuy"${out ? " disabled" : ""}>Beli Sekarang</button>
@@ -46,9 +46,11 @@
     </div>
     <div class="detail-bottom">
       <div class="box"><h3>Detail Produk</h3>
-        <div class="kv"><span>Kategori</span><b>${esc(catLabel(p.category) || "-")}</b></div>
+        <div class="kv"><span>Kategori</span><b>${esc(p.category || "-")}</b></div>
+        ${p.material ? `<div class="kv"><span>Bahan</span><b>${esc(p.material)}</b></div>` : ""}
+        ${p.color ? `<div class="kv"><span>Warna</span><b>${esc(p.color)}</b></div>` : ""}
+        ${p.suitableFor ? `<div class="kv"><span>Cocok untuk</span><b>${esc(p.suitableFor)}</b></div>` : ""}
         <div class="kv"><span>Stok</span><b>${p.stock != null ? p.stock + " unit" : "-"}</b></div>
-        <div class="kv"><span>Harga</span><b>${rupiah(p.price)}</b></div>
       </div>
       <div><h3 class="h2" style="font-size:20px">Rekomendasi Produk</h3>
         ${reco.map((r) => `<div class="reco"><img src="${esc(imgOf(r))}" alt=""><div class="reco__body"><b>${esc(r.name)}</b><em>${rupiah(r.price)}</em></div><a class="btn btn--outline btn--sm" href="produk.html?id=${encodeURIComponent(r.id)}">Lihat</a></div>`).join("")}
@@ -59,11 +61,11 @@
   upd();
   $("#qMin").onclick = () => { if (qty > 1) { qty--; upd(); } };
   $("#qPlus").onclick = () => { if (qty < max) { qty++; upd(); } };
-  $("#btnHeart").onclick = () => { const on = toggleWishlist(p.id); $("#btnHeart").classList.toggle("on", on); toast(on ? "Disimpan ke wishlist" : "Dihapus dari wishlist"); };
+  $("#btnHeart").onclick = async () => { try { const on = await toggleWishlist(p.id); $("#btnHeart").classList.toggle("on", on); toast(on ? "Disimpan ke wishlist" : "Dihapus dari wishlist"); } catch (err) { if (err.message !== "redirect-login") toast(err.message, "err"); } };
   async function add(go) {
     const btns = [$("#btnAdd"), $("#btnBuy")]; btns.forEach((b) => (b.disabled = true));
     try { await addToCart(p.id, qty); if (go) location.href = "checkout.html"; else toast("Produk ditambahkan ke keranjang"); }
-    catch (err) { toast(err.message, "err"); }
+    catch (err) { if (err.message !== "redirect-login") toast(err.message, "err"); }
     btns.forEach((b) => (b.disabled = false));
   }
   $("#btnAdd").onclick = () => add(false);

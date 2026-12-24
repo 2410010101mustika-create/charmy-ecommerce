@@ -5,11 +5,11 @@
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
-const catLabel = (name) => (CONFIG.CATEGORY_LABELS && CONFIG.CATEGORY_LABELS[name]) || name || "";
 const rupiah = (n) => "Rp " + Number(n || 0).toLocaleString("id-ID");
 const norm = (s) => String(s ?? "").trim().toLowerCase();
 const esc = (s) => { const d = document.createElement("div"); d.textContent = s ?? ""; return d.innerHTML; };
 const getParam = (name) => new URLSearchParams(location.search).get(name);
+let USER = null; // diisi dari sesi login (lihat loadMe di bawah)
 
 // ---------- Ikon (SVG) ----------
 const ICON = {
@@ -56,7 +56,7 @@ function renderHeader() {
       <div class="header__search">${ICON.search}<input type="search" id="headerSearch" placeholder="Cari produk..."></div>
       <div class="header__icons">
         <a href="wishlist.html" class="icon-btn" aria-label="Wishlist">${ICON.heart}</a>
-        <a href="notifikasi.html" class="icon-btn" aria-label="Notifikasi">${ICON.bell}</a>
+        <a href="notifikasi.html" class="icon-btn" aria-label="Notifikasi">${ICON.bell}<span class="count" id="notifCount" hidden>0</span></a>
         <a href="keranjang.html" class="icon-btn" aria-label="Keranjang">${ICON.bag}<span class="count" id="cartCount" hidden>0</span></a>
       </div>
     </div>
@@ -90,107 +90,112 @@ function renderFooter() {
   </footer>`;
 }
 
-// ---------- Panggilan API ----------
-// Cookie session PHP dikirim otomatis (credentials). user_id TIDAK dikirim: backend memakai session.
-const FETCH_CREDS = CONFIG.API_BASE_URL ? "include" : "same-origin";
-function redirectToLogin() {
-  const here = location.pathname.split("/").pop() + location.search;
-  location.href = "login.html?next=" + encodeURIComponent(here);
-}
-// opts.redirect = false -> jangan arahkan ke login saat 401 (mis. pengecekan diam-diam)
-async function apiGet(url, params = {}, opts = {}) {
+// ---------- Panggilan API (sesi PHP lewat cookie; header X-Requested-With = perlindungan CSRF) ----------
+async function apiGet(url, params = {}) {
   const q = new URLSearchParams(params).toString();
-  const res = await fetch(url + (q ? "?" + q : ""), { credentials: FETCH_CREDS, headers: { Accept: "application/json" } });
-  return handleJson(res, opts);
+  const res = await fetch(url + (q ? "?" + q : ""), { headers: { Accept: "application/json", "X-Requested-With": "fetch" }, credentials: "same-origin" });
+  return handleJson(res);
 }
-async function apiPost(url, body = {}, opts = {}) {
-  const res = await fetch(url, { method: "POST", credentials: FETCH_CREDS, headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(body) });
-  return handleJson(res, opts);
+async function apiPost(url, body) {
+  const isForm = typeof FormData !== "undefined" && body instanceof FormData;
+  const headers = { Accept: "application/json", "X-Requested-With": "fetch" };
+  if (!isForm) headers["Content-Type"] = "application/json";
+  const res = await fetch(url, { method: "POST", headers, credentials: "same-origin", body: isForm ? body : JSON.stringify(body) });
+  return handleJson(res);
 }
-async function handleJson(res, opts = {}) {
+async function handleJson(res) {
   let json;
   try { json = await res.json(); } catch { throw new Error("Respons server bukan JSON (status " + res.status + ")"); }
-  if (res.status === 401 && opts.redirect !== false) { redirectToLogin(); const e401 = new Error(json.message || "Silakan masuk terlebih dahulu"); e401.status = 401; throw e401; }
   if (json.success === false || !res.ok) {
     const err = new Error(json.message || "Permintaan gagal");
-    err.status = res.status; err.errors = json.errors || null;
+    err.status = res.status; err.code = json.code; err.errors = json.errors || null;
     throw err;
   }
   return json;
 }
 
-// ---------- Pengguna yang login ----------
-let _mePromise = null;
-function getMe(force = false) {
-  if (!_mePromise || force) _mePromise = apiGet(CONFIG.AUTH_CHECK_ENDPOINT, {}, { redirect: false }).then((j) => j.data).catch(() => null);
-  return _mePromise;
+// ---------- Login / sesi ----------
+async function loadMe() {
+  try { USER = (await apiGet(CONFIG.ME_ENDPOINT)).data; } catch { USER = null; }
+  return USER;
 }
-async function doLogout() {
-  try { await apiPost(CONFIG.AUTH_LOGOUT_ENDPOINT, {}, { redirect: false }); } catch {}
+const AUTH_READY = loadMe();
+// Halaman yang butuh login: arahkan ke login.html bila belum login
+async function requireAuth() {
+  const u = await AUTH_READY;
+  if (!u) {
+    location.href = "login.html?next=" + encodeURIComponent(location.pathname.split("/").pop() + location.search);
+    throw new Error("redirect-login");
+  }
+  return u;
+}
+async function logout() {
+  try { await apiPost(CONFIG.LOGOUT_ENDPOINT, {}); } catch {}
   location.href = "login.html";
 }
 
 // ---------- Produk (untuk gambar/kategori di keranjang, pesanan, dll.) ----------
 let _productsCache = null;
 async function getProducts() {
-  if (!_productsCache) { const [list] = await Promise.all([fetchProducts(), loadWishlist()]); _productsCache = list; }   // fetchProducts: api.js
+  if (!_productsCache) _productsCache = await fetchProducts();   // dari api.js
   return _productsCache;
 }
 const productById = (list, id) => list.find((p) => String(p.id) === String(id));
 const imgOf = (p) => (p && p.image) || "assets/img/placeholder.svg";
 
-// ---------- Keranjang ----------
-async function getCart() {
+// ---------- Keranjang (milik akun yang login) ----------
+async function getCartFull() {
   const json = await apiGet(CONFIG.CART_LIST_ENDPOINT);
-  return (json.data || []).map((i) => ({
-    id: i.id, productId: i.product_id, name: i.name, stock: i.stock != null ? Number(i.stock) : null,
-    price: Number(i.price), quantity: Number(i.quantity), subtotal: Number(i.subtotal)
+  const items = (json.data || []).map((i) => ({
+    id: i.id, productId: i.product_id, name: i.name, image: i.image,
+    price: Number(i.price), quantity: Number(i.quantity), subtotal: Number(i.subtotal), stock: Number(i.stock)
   }));
+  return {
+    items,
+    summary: { subtotal: Number(json.subtotal || 0), shipping: Number(json.shipping_cost || 0), discount: Number(json.discount || 0),
+               total: Number(json.total || 0), count: items.reduce((a, i) => a + i.quantity, 0) }
+  };
 }
+const getCart = async () => (await getCartFull()).items;
 async function addToCart(productId, quantity = 1) {
+  await requireAuth();
   await apiPost(CONFIG.CART_ADD_ENDPOINT, { product_id: Number(productId), quantity: Number(quantity) });
   refreshCartCount();
 }
 async function refreshCartCount() {
   const badge = $("#cartCount");
   if (!badge) return;
+  const u = await AUTH_READY;
+  if (!u) { badge.hidden = true; return; }
   try {
-    const j = await apiGet(CONFIG.CART_LIST_ENDPOINT, {}, { redirect: false });
-    const items = j.data || [];
-    const n = items.reduce((a, i) => a + i.quantity, 0);
-    badge.textContent = n; badge.hidden = n === 0;
+    const { summary } = await getCartFull();
+    badge.textContent = summary.count; badge.hidden = summary.count === 0;
   } catch { badge.hidden = true; }
 }
-
-// ---------- Wishlist (disimpan di database per pengguna) ----------
-let _wish = null;   // Set berisi id produk (string)
-async function loadWishlist(force = false) {
-  if (_wish && !force) return _wish;
+async function refreshNotifCount() {
+  const badge = $("#notifCount");
+  if (!badge || !(await AUTH_READY)) return;
   try {
-    const j = await apiGet(CONFIG.WISHLIST_LIST_ENDPOINT, {}, { redirect: false });
-    _wish = new Set((j.data || []).map((r) => String(r.product_id)));
-  } catch { _wish = new Set(); }   // belum login / gagal -> wishlist kosong
-  return _wish;
-}
-const getWishlist = () => (_wish ? [..._wish] : []);
-const inWishlist = (id) => !!_wish && _wish.has(String(id));
-// Mengembalikan true jika produk SEKARANG ada di wishlist. Belum login -> diarahkan ke halaman login.
-async function toggleWishlist(id) {
-  id = String(id); await loadWishlist();
-  const turnOn = !_wish.has(id);
-  await apiPost(turnOn ? CONFIG.WISHLIST_ADD_ENDPOINT : CONFIG.WISHLIST_REMOVE_ENDPOINT, { product_id: Number(id) });
-  if (turnOn) _wish.add(id); else _wish.delete(id);
-  return turnOn;
+    const json = await apiGet(CONFIG.NOTIF_ENDPOINT);
+    badge.textContent = json.unread_count; badge.hidden = !json.unread_count;
+  } catch {}
 }
 
-// ---------- Badge notifikasi pada lonceng (opsional, lihat CONFIG.SHOW_BELL_BADGE) ----------
-async function refreshNotifCount(n) {
-  if (!CONFIG.SHOW_BELL_BADGE) return;
-  const bell = document.querySelector('.header__icons a[href="notifikasi.html"]'); if (!bell) return;
-  if (n == null) { try { n = (await apiGet(CONFIG.NOTIF_LIST_ENDPOINT, {}, { redirect: false })).unread_count; } catch { n = 0; } }
-  let badge = bell.querySelector(".count");
-  if (!badge) { badge = document.createElement("span"); badge.className = "count"; bell.appendChild(badge); }
-  badge.textContent = n; badge.hidden = !n;
+// ---------- Wishlist (tersimpan di database per akun) ----------
+let WL = [];
+const WL_READY = AUTH_READY.then(async (u) => {
+  if (!u) return;
+  try { WL = (await apiGet(CONFIG.WISHLIST_ENDPOINT)).data.map((r) => String(r.product_id)); } catch {}
+});
+const getWishlist = () => WL;
+const inWishlist = (id) => WL.includes(String(id));
+async function toggleWishlist(id) {
+  await requireAuth();
+  id = String(id);
+  const has = WL.includes(id);
+  await apiPost(has ? CONFIG.WISHLIST_REMOVE_ENDPOINT : CONFIG.WISHLIST_ADD_ENDPOINT, { product_id: Number(id) });
+  WL = has ? WL.filter((x) => x !== id) : [...WL, id];
+  return !has;
 }
 
 // ---------- Toast ----------
@@ -222,8 +227,8 @@ function fmtDate(str) {
 
 // ---------- Tombol kartu produk (wishlist, keranjang) - berlaku di semua halaman ----------
 document.addEventListener("click", async (e) => {
-  const out = e.target.closest("#btnLogout");
-  if (out) { e.preventDefault(); doLogout(); return; }
+  const out = e.target.closest("[data-logout]");
+  if (out) { e.preventDefault(); logout(); return; }
   const fav = e.target.closest(".fav, .wl-remove");
   if (fav) {
     const id = fav.dataset.id || (fav.closest("[data-id]") || {}).dataset?.id;
@@ -231,17 +236,16 @@ document.addEventListener("click", async (e) => {
     try {
       const on = await toggleWishlist(id);
       if (fav.classList.contains("fav")) fav.classList.toggle("on", on);
-      const hb = $("#btnHeart"); if (hb) hb.classList.toggle("on", on);
       toast(on ? "Disimpan ke wishlist" : "Dihapus dari wishlist");
       if (document.body.dataset.page === "wishlist" && typeof renderWishlist === "function") renderWishlist();
-    } catch (err) { if (err.status !== 401) toast(err.message, "err"); }
+    } catch (err) { if (err.message !== "redirect-login") toast(err.message, "err"); }
     return;
   }
   const cart = e.target.closest(".cart");
   if (cart && cart.dataset.id) {
     cart.disabled = true;
     try { await addToCart(cart.dataset.id, 1); toast("Produk ditambahkan ke keranjang"); }
-    catch (err) { if (err.status !== 401) toast(err.message, "err"); }
+    catch (err) { if (err.message !== "redirect-login") toast(err.message, "err"); }
     cart.disabled = false;
   }
 });
@@ -250,7 +254,7 @@ document.addEventListener("click", async (e) => {
 function stockBadge(p) {
   if (p.stock == null) return "";
   if (p.stock <= 0) return '<span class="badge badge--out">Habis</span>';
-  if (p.stock <= CONFIG.LOW_STOCK_THRESHOLD) return '<span class="badge badge--low">Sisa ' + p.stock + "</span>";
+  if (p.stock <= (p.lowStock != null ? p.lowStock : CONFIG.LOW_STOCK_THRESHOLD)) return '<span class="badge badge--low">Sisa ' + p.stock + "</span>";
   return '<span class="badge badge--ready">Ready stock</span>';
 }
 
@@ -280,26 +284,21 @@ function cardHtml(p) {
 // ---------- Sidebar akun ----------
 function sideHtml(active) {
   const m = (key, href, ic, label) => `<a href="${href}"${active === key ? ' class="active"' : ""}>${ICON[ic]}${label}</a>`;
-  getMe().then((me) => {
-    const n = $("#sideName"), e = $("#sideEmail");
-    if (me && n && e) { n.textContent = me.name; e.textContent = me.email; }
-  });
   return `<aside class="side">
-    <div class="side__me"><div class="avatar">${ICON.user}</div><b id="sideName">&nbsp;</b><small id="sideEmail">&nbsp;</small></div>
+    <div class="side__me"><div class="avatar">${ICON.user}</div><b>${esc(USER.name)}</b><small>${esc(USER.email)}</small></div>
     ${m("profil", "profil.html", "user", "Profil Saya")}
     ${m("pesanan", "pesanan.html", "receipt", "Pesanan Saya")}
     ${m("wishlist", "wishlist.html", "heart", "Wishlist")}
     ${m("notifikasi", "notifikasi.html", "bell", "Notifikasi")}
-    <a href="login.html" id="btnLogout">${ICON.logout}Keluar</a>
+    <a href="login.html" data-logout>${ICON.logout}Keluar</a>
   </aside>`;
-}
-
-// ---------- Halaman wajib login: belum login -> login.html ----------
-if ((CONFIG.AUTH_REQUIRED_PAGES || []).includes(document.body.dataset.page)) {
-  getMe().then((me) => { if (!me) redirectToLogin(); });
 }
 
 renderHeader();
 renderFooter();
+AUTH_READY.then((u) => {
+  const akun = document.querySelector('#nav a[href="profil.html"]');
+  if (akun && !u) akun.href = "login.html";
+});
 refreshCartCount();
 refreshNotifCount();

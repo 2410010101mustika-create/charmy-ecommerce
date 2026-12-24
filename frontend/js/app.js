@@ -94,7 +94,8 @@ function renderMore(list, filtering) {
 async function loadProducts() {
   showStatus("loading", "Memuat produk...");
   try {
-    state.products = await getProducts();
+    await WL_READY;
+    state.products = await fetchProducts();
     render();
   } catch (err) {
     console.error(err);

@@ -25,7 +25,7 @@
   <script src="js/config.js"></script>
   <script src="js/api.js"></script>
   <script src="js/common.js"></script>
-  <script>document.getElementById("sideSlot").outerHTML = sideHtml("pesanan");</script>
+  <script>AUTH_READY.then(function () { document.getElementById("sideSlot").outerHTML = sideHtml("pesanan"); });</script>
   <script src="js/orders.js"></script>
 </body>
 </html>
