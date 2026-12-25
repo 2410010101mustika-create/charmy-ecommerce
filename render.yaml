@@ -5,7 +5,7 @@ services:
     name: charmy
     runtime: docker
     dockerfilePath: ./Dockerfile
-    branch: main
+    branch: produksi-render
     autoDeploy: true
     plan: starter            # "free" bisa untuk uji coba, tetapi spin-down & filesystem sementara (lihat docs/DEPLOY_RENDER.md)
     healthCheckPath: /backend/api/health.php
