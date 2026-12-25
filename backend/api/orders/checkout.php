@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../includes/orders_lib.php';
 
 require_method('POST');
 $uid  = require_login($pdo);
@@ -9,6 +10,7 @@ $allowed_methods = ['transfer_bank', 'e_wallet', 'qris'];
 $payment_method  = $data['payment_method'] ?? null;
 $address_id      = positive_int($data['address_id'] ?? 0);
 $notes           = clean_str($data['notes'] ?? '');
+$voucher_code    = strtoupper(clean_str($data['voucher_code'] ?? '', 40));   // opsional; nilai potongan SELALU dihitung server
 
 if (!is_string($payment_method) || !in_array($payment_method, $allowed_methods, true)) json_error('Metode pembayaran tidak valid', 422);
 if (str_len($notes) > 255) json_error('Catatan maksimal 255 karakter', 422);
@@ -51,8 +53,20 @@ try {
         }
         $subtotal += (float)$it['price'] * (int)$it['quantity'];
     }
-    $shipping_cost = 0.0;   // belum ada tabel tarif/voucher di database
+    $shipping_cost = shipping_cost_value();   // tarif tetap dari konfigurasi server (CHARMY_SHIPPING_COST)
     $discount      = 0.0;
+    $voucher_used  = null;
+    if ($voucher_code !== '') {
+        try {
+            $vd = voucher_discount($pdo, $voucher_code, $subtotal, true);   // dihitung dari data database
+        } catch (InvalidArgumentException $e) {
+            $pdo->rollBack();
+            json_error($e->getMessage(), 422, ['code' => 'invalid_voucher']);
+        }
+        $discount = $vd['discount'];
+        $voucher_used = $vd['voucher']['code'];
+        $pdo->prepare('UPDATE vouchers SET used_count = used_count + 1 WHERE id = ?')->execute([$vd['voucher']['id']]);
+    }
     $total_amount  = $subtotal + $shipping_cost - $discount;
 
     $shipping_address = implode(', ', array_filter([
@@ -63,8 +77,8 @@ try {
     $order_id = 0; $order_code = '';
     $ins = $pdo->prepare("
         INSERT INTO orders (order_code, user_id, address_id, shipping_name, shipping_phone, shipping_address,
-                            subtotal, shipping_cost, discount, payment_method, payment_status, order_status, notes)
-        VALUES (:code, :uid, :aid, :sname, :sphone, :saddr, :sub, :ship, :disc, :method,
+                            subtotal, shipping_cost, discount, voucher_code, payment_method, payment_status, order_status, notes)
+        VALUES (:code, :uid, :aid, :sname, :sphone, :saddr, :sub, :ship, :disc, :vcode, :method,
                 'menunggu_pembayaran', 'menunggu_pembayaran', :notes)");
     for ($try = 0; $try < 10 && $order_id === 0; $try++) {
         $order_code = 'CHM-' . date('YmdHis') . '-' . random_int(100, 999);
@@ -72,7 +86,7 @@ try {
             $ins->execute([
                 ':code' => $order_code, ':uid' => $uid, ':aid' => $address['id'],
                 ':sname' => $address['recipient_name'], ':sphone' => $address['phone'], ':saddr' => $shipping_address,
-                ':sub' => $subtotal, ':ship' => $shipping_cost, ':disc' => $discount,
+                ':sub' => $subtotal, ':ship' => $shipping_cost, ':disc' => $discount, ':vcode' => $voucher_used,
                 ':method' => $payment_method, ':notes' => $notes,
             ]);
             $order_id = (int)$pdo->lastInsertId();
@@ -110,7 +124,7 @@ try {
         'data' => [
             'order_id' => $order_id, 'order_code' => $order_code,
             'subtotal' => $subtotal, 'shipping_cost' => $shipping_cost, 'discount' => $discount,
-            'total_amount' => $total_amount, 'payment_method' => $payment_method,
+            'total_amount' => $total_amount, 'payment_method' => $payment_method, 'voucher_code' => $voucher_used,
             'payment_status' => 'menunggu_pembayaran',
         ],
     ], 201);

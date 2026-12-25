@@ -1,0 +1,51 @@
+# Render Blueprint - New > Blueprint, pilih repository ini.
+# Auto-deploy: setiap push ke branch yang ditentukan akan membangun & merilis ulang.
+services:
+  - type: web
+    name: charmy
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    branch: main
+    autoDeploy: true
+    plan: starter            # "free" bisa untuk uji coba, tetapi spin-down & filesystem sementara (lihat docs/DEPLOY_RENDER.md)
+    healthCheckPath: /backend/api/health.php
+    envVars:
+      - key: CHARMY_DEV_MODE
+        value: "false"
+      - key: CHARMY_AUTO_MIGRATE
+        value: "true"
+      - key: CHARMY_MIGRATE_ARGS
+        value: "--import-base"      # hanya mengimpor database/charmy_db.sql bila database KOSONG
+      - key: CHARMY_SHIPPING_COST
+        value: "10000"
+      - key: MIDTRANS_IS_PRODUCTION
+        value: "false"
+      - key: S3_REGION
+        value: auto
+      # Nilai rahasia: isi lewat Dashboard Render (sync: false = tidak disimpan di Git)
+      - key: CHARMY_DB_HOST
+        sync: false
+      - key: CHARMY_DB_PORT
+        value: "3306"
+      - key: CHARMY_DB_NAME
+        sync: false
+      - key: CHARMY_DB_USER
+        sync: false
+      - key: CHARMY_DB_PASS
+        sync: false
+      - key: CHARMY_BASE_URL
+        sync: false
+      - key: MIDTRANS_SERVER_KEY
+        sync: false
+      - key: MIDTRANS_CLIENT_KEY
+        sync: false
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_ACCESS_KEY
+        sync: false
+      - key: S3_SECRET_KEY
+        sync: false
+      - key: S3_PUBLIC_URL
+        sync: false

@@ -1,4 +1,4 @@
-
 <?php
-echo "Selamat Datang di Charmy E-Commerce!";
-?>
+// Halaman utama: arahkan ke beranda toko.
+header('Location: frontend/beranda.html', true, 302);
+exit;

@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../includes/orders_lib.php';
 
 require_method('GET');
 $uid = require_login($pdo);
@@ -23,7 +24,9 @@ try {
         $total += (float)$i['subtotal'];
     }
 
-    json_response(['success' => true, 'message' => 'Data keranjang berhasil diambil', 'data' => $items, 'subtotal' => $total]);
+    $shipping = $items ? shipping_cost_value() : 0.0;
+    json_response(['success' => true, 'message' => 'Data keranjang berhasil diambil', 'data' => $items, 'subtotal' => $total,
+        'shipping_cost' => $shipping, 'discount' => 0, 'total' => $total + $shipping]);
 } catch (PDOException $e) {
     error_log('[CHARMY] cart index: ' . $e->getMessage());
     json_error('Gagal mengambil data keranjang', 500);

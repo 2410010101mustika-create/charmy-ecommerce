@@ -21,8 +21,12 @@ try {
     $stmt->execute([$order_id]);
     $shipping = $stmt->fetch() ?: null;
 
+    $stmt = $pdo->prepare("SELECT method, amount, status, payment_type, gateway_status, paid_at FROM payments WHERE order_id = ? LIMIT 1");
+    $stmt->execute([$order_id]);
+    $payment = $stmt->fetch() ?: null;
+
     json_response(['success' => true, 'message' => 'Detail pesanan berhasil diambil',
-        'data' => ['order' => $order, 'items' => $items, 'shipping' => $shipping]]);
+        'data' => ['order' => $order, 'items' => $items, 'shipping' => $shipping, 'payment' => $payment]]);
 } catch (PDOException $e) {
     error_log('[CHARMY] order detail: ' . $e->getMessage());
     json_error('Gagal mengambil detail pesanan', 500);

@@ -71,3 +71,22 @@ Basis URL: `http://localhost/charmy-ecommerce/backend/api`
 ## Tabel database yang dipakai
 Tabel yang sudah ada: `users`, `addresses`, `carts`, `cart_items`, `products`, `categories`, `orders`, `order_items`, `payments`, `notifications`, `shipping`.
 Tabel tambahan (`backend/sql/charmy_additional_tables.sql`): `wishlists`, `password_resets`, `remember_tokens`.
+
+
+---
+# Tambahan endpoint (tahap Midtrans, admin, promo)
+Semua POST berformat JSON (Content-Type: application/json) dan memakai session cookie `CHARMYSESS`.
+
+| Endpoint | Metode | Auth | Body / Keterangan |
+|---|---|---|---|
+| `payments/create.php` | POST | login | `{order_id}` → `{token, client_key, snap_js}` (Snap Token; total dari database) |
+| `payments/notify.php` | POST | signature Midtrans | webhook Midtrans; balas 200 `{result}`; signature salah → 403 |
+| `payments/sync.php` | POST | login | `{order_id}` → memeriksa status ke Midtrans lalu memperbarui database |
+| `vouchers/validate.php` | POST | login | `{code}` → `{discount, subtotal, shipping_cost, total}` (pratinjau) |
+| `banners/index.php` | GET | publik | banner promo aktif |
+| `health.php` | GET | publik | `?db=1` juga memeriksa database & migrasi |
+| `orders/checkout.php` | POST | login | sekarang menerima `voucher_code` (opsional); ongkir dari `CHARMY_SHIPPING_COST` |
+| `orders/detail.php` | GET | login | respons ditambah `payment` |
+| `cart/index.php` | GET | login | respons ditambah `shipping_cost`, `discount`, `total` |
+| `admin/upload_image.php` | POST multipart | admin | field `image` (JPG/PNG/WEBP ≤ 2 MB), header `X-Requested-With: fetch` → `{image}` |
+| `admin/index.php?action=` | GET/POST | admin | dashboard, products, product, product_save, product_delete, stock_update, categories, category_save, category_delete, orders, order, order_update, orders_export, customers, customer, customer_toggle, report, report_export, vouchers, voucher_save, voucher_delete, banners, banner_save, banner_delete |

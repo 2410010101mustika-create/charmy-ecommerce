@@ -16,7 +16,11 @@ try {
                 products.price,
                 products.stock,
                 products.image,
-                products.status
+                products.status,
+                products.low_stock_threshold,
+                products.created_at,
+                (SELECT ROUND(AVG(r.rating), 1) FROM reviews r WHERE r.product_id = products.id AND r.is_visible = 1) AS rating,
+                (SELECT COUNT(*) FROM reviews r WHERE r.product_id = products.id AND r.is_visible = 1) AS review_count
               FROM products
               LEFT JOIN categories
               ON products.category_id = categories.id
