@@ -1,0 +1,9 @@
+# Rahasia & konfigurasi lokal - JANGAN di-commit
+.env
+backend/.env
+# Log & berkas runtime
+backend/storage/*.log
+backend/storage/*.json
+frontend/images/uploads/*
+!frontend/images/uploads/.gitkeep
+*.zip
